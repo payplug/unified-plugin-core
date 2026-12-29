@@ -62,7 +62,44 @@ jobs:
       php-version: '7.4'
 
   # -----------------------------------------------------------------------
-  # COVERAGE — generates a Clover coverage report (PCOV) for SonarCloud to
+  # TESTS ON PHP 8 — the committed lock holds libphonenumber 8.13.45 (PHP 7.x
+  #    floor), so no other job runs the 9.x line that hosts on PHP 8.1+ resolve.
+  #    Upgrade the two giggsey packages on top of the lock, then run the tests.
+  #    PHP 8.4+ also covers the round() behaviour change in AmountHelper.
+  # -----------------------------------------------------------------------
+  tests-php8:
+    name: Tests (PHP ${{ matrix.php-version }}, libphonenumber 9.x)
+    if: github.ref_type != 'tag' && github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: ['8.2', '8.5']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up PHP ${{ matrix.php-version }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-version }}
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-scripts
+
+      - name: Upgrade to libphonenumber 9.x
+        run: composer update giggsey/libphonenumber-for-php giggsey/locale --no-interaction --prefer-dist --no-scripts
+
+      # Fail rather than silently test 8.13 again if 9.x stops being resolved.
+      - name: Check that 9.x is installed
+        run: composer show giggsey/libphonenumber-for-php | grep -E '^versions.*\b9\.'
+
+      - name: Run tests
+        run: composer test
+
+  # -----------------------------------------------------------------------
+  # COVERAGE —generates a Clover coverage report (PCOV) for SonarCloud to
   #    ingest. Kept separate from `quality` (a reusable, coverage-less
   #    template-ci job) so coverage generation stays this repo's own concern.
   # -----------------------------------------------------------------------

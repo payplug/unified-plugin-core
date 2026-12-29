@@ -547,6 +547,14 @@ running Docker daemon. The image builds automatically the first time any target 
   `@param 1|2|3|4 $mode` docblock annotation — a plain `@param int $mode` fails `make stan`; watch
   for an IDE/formatter silently "simplifying" it back.
 
+  **Same result on every PHP version.** Up to PHP 8.3, `round()` corrected binary representation
+  error on its own (`round(1.005 * 100)` gave 101); PHP 8.4 removed that, and the same call gives
+  100. `toCents()` therefore pre-rounds the product to 15 significant digits (private `preRound()`,
+  same `$mode`, only for magnitudes in `[1, 1e14[`, mirroring PHP <= 8.3) before the final
+  `round()`. Do not "simplify" it back to a single `round()`: the lock-based jobs run PHP 7.4, so the
+  regression would show only in CI's `tests-php8` job (PHP 8.5 leg). Locally, run the unit suite
+  under PHP 8.4+ (e.g. in the `composer:2` image).
+
   **Currency handling (PRE-3724).** `$currency` is a required ISO 4217 alpha-3 code, compared
   case-insensitively after `strtoupper(trim())`. The conversion factor is 1 for a zero-decimal
   currency — the amount is sent to the Unified API as is (`toCents(1000.0, 'JPY') === 1000`,
@@ -1484,6 +1492,17 @@ just isn't one of the two sync targets anymore.
     version pin, not a caret range, chosen where both requirers' constraints and the PHP 7.1 floor
     all overlap. Run `make verify-71` after touching any dependency version — it's the only thing
     that actually proves the floor holds.
+  - **`giggsey` ranges (PRE-4001).** `composer.json` requires
+    `giggsey/libphonenumber-for-php: "8.13.45 || ^9.0.46"` and `giggsey/locale: "1.9 || ^2.8"`.
+    A host on PHP 8.1+ resolves the patched 9.x; PHP 7.x stays on 8.13.45/1.9, which the committed
+    lock also holds. `locale` starts at 2.8 on purpose: 2.0 to 2.7.0 accept PHP 7.x but not 7.1, so
+    a wider range would put them in a ZIP built under PHP 7.4. A plugin ZIP built under PHP 8.1+
+    gets 9.x and no longer runs below 8.1: set `config.platform.php` in that build. Advisory
+    `PKSA-bwjr-ntkx-rszd` (`findNumbers()`, never called by UPC) covers 8.13.45 and is listed in
+    `config.audit.ignore`, which applies to this repo only, not to consumers: an unlocked resolve
+    of a consumer on PHP 7.x with Composer's advisory blocking is still refused. The patched
+    `8.13.55.1` is deliberately not allowed, since it requires PHP 7.4 and Composer would pick it
+    over 8.13.45 in a 7.4 build. The CI `tests-php8` job is what covers 9.x.
 - `captainhook/captainhook` must stay in `require-dev` only, never in `require`.
 - PSR-4 namespace root is exactly `PayplugUnifiedCore\` (lowercase "plug").
 
@@ -1534,6 +1553,9 @@ list missed that hop entirely before this was caught:
   `tests/`, directly against the checked-out files (no `composer install` — that would fail on the
   7.1 leg for an unrelated reason, since `require.php` is `>=7.4`; this job is a pure syntax check
   independent of installability). Proves the code parses on every supported runtime.
+- **`tests-php8`** — matrix over PHP 8.2/8.5: installs from the lock, upgrades the two `giggsey`
+  packages to their 9.x-compatible versions, fails if libphonenumber is not 9.x, then runs the
+  unit suite (see "`giggsey` ranges" under Constraints to preserve).
 - **`quality`** — delegates to the reusable workflow
   `payplug/template-ci/.github/workflows/php-quality.yml@main` on PHP 7.4 (static analysis, code
   style, unit tests). This is the authoritative equivalent of local `make quality`.
