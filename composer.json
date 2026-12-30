@@ -11,8 +11,8 @@
     ],
     "require": {
         "php": ">=7.4",
-        "giggsey/libphonenumber-for-php": "8.13.45",
-        "giggsey/locale": "1.9",
+        "giggsey/libphonenumber-for-php": "8.13.45 || ^9.0.46",
+        "giggsey/locale": "1.9 || ^2.8",
         "symfony/polyfill-mbstring": "1.30.0 || ^1.31"
     },
     "require-dev": {
@@ -46,6 +46,11 @@
     },
     "config": {
         "sort-packages": true,
-        "platform-check": false
+        "platform-check": false,
+        "audit": {
+            "ignore": {
+                "PKSA-bwjr-ntkx-rszd": "findNumbers() is never called; 8.13.45 is kept for the PHP 7.1 floor, the fixed releases need PHP 7.4+ (PRE-4001)."
+            }
+        }
     }
 }

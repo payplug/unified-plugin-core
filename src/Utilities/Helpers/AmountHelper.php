@@ -84,7 +84,9 @@ final class AmountHelper
      */
     public static function toCents(float $amount, string $currency, int $mode = PHP_ROUND_HALF_UP): int
     {
-        return (int) round($amount * self::factorFor($currency), 0, $mode);
+        $minorUnits = $amount * self::factorFor($currency);
+
+        return (int) round(self::preRound($minorUnits, $mode), 0, $mode);
     }
 
     /**
@@ -103,6 +105,25 @@ final class AmountHelper
     public static function fromCents(int $cents, string $currency): float
     {
         return $cents / self::factorFor($currency);
+    }
+
+    /**
+     * Rounds to 15 significant digits to remove binary representation error before the final
+     * rounding (1.005 * 100 is 100.49999999999999, restored to 100.5). round() did this itself
+     * up to PHP 8.3 and stopped in 8.4; doing it here gives the same result on every version.
+     * Magnitudes outside [1, 1e14[ are left untouched, as PHP <= 8.3 left them.
+     *
+     * @param 1|2|3|4 $mode
+     */
+    private static function preRound(float $value, int $mode): float
+    {
+        $magnitude = abs($value);
+
+        if ($magnitude < 1 || $magnitude >= 1e14) {
+            return $value;
+        }
+
+        return round($value, 14 - (int) floor(log10($magnitude)), $mode);
     }
 
     /**
