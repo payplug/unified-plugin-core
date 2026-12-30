@@ -80,6 +80,48 @@ final class AmountHelperTest extends TestCase
         self::assertSame(101, AmountHelper::toCents(1.005, 'EUR'));
     }
 
+    /**
+     * Each amount lands on a half minor unit in decimal notation but not necessarily in binary
+     * (1.005 * 100 is 100.49999999999999). PHP 8.4 removed round()'s own correction of that error.
+     *
+     * @dataProvider halfMinorUnitProvider
+     * @param 1|2|3|4 $mode
+     */
+    public function testToCentsRoundsHalfMinorUnitsTheSameOnEveryPhpVersion(
+        float $amount,
+        string $currency,
+        int $mode,
+        int $expected
+    ): void {
+        self::assertSame($expected, AmountHelper::toCents($amount, $currency, $mode));
+    }
+
+    /**
+     * @return array<string, array{float, string, int, int}>
+     */
+    public function halfMinorUnitProvider(): array
+    {
+        $cases = [
+            // amount, currency, half up, half down, half even, half odd
+            [1.005, 'EUR', 101, 100, 100, 101],
+            [-1.005, 'EUR', -101, -100, -100, -101],
+            [8.575, 'EUR', 858, 857, 858, 857],
+            [1000.5, 'JPY', 1001, 1000, 1000, 1001],
+            [-1000.5, 'JPY', -1001, -1000, -1000, -1001],
+            [0.005, 'EUR', 1, 0, 0, 1],
+        ];
+        $modes = [PHP_ROUND_HALF_UP, PHP_ROUND_HALF_DOWN, PHP_ROUND_HALF_EVEN, PHP_ROUND_HALF_ODD];
+
+        $data = [];
+        foreach ($cases as $case) {
+            foreach ($modes as $index => $mode) {
+                $data[$case[0] . ' ' . $case[1] . ' mode ' . $mode] = [$case[0], $case[1], $mode, $case[$index + 2]];
+            }
+        }
+
+        return $data;
+    }
+
     public function testToCentsRoundsSubCentPrecisionFromVatCalculation(): void
     {
         // 80.55 HT + 36.00 HT delivery, +21% VAT: 116.55 * 1.21 = 141.0255 before
